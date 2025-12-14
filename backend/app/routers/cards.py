@@ -3,6 +3,8 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.models import Card
 
+from app.core.broadcast import broadcast_to_board
+
 router = APIRouter(tags=["Cards"])
 
 @router.post("/api/cards")
@@ -10,6 +12,17 @@ def create_card(card: Card, session: Session = Depends(get_session)):
     session.add(card)
     session.commit()
     session.refresh(card)
+    
+    import asyncio
+    asyncio.create_task(
+        broadcast_to_board(
+            card.column.board_id,
+            {
+                "type": "card_created",
+                "card": card.model_dump()
+            }
+        )
+    )
     return card
 
 @router.get("/api/columns/{id}/cards")

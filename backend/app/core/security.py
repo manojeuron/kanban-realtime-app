@@ -62,3 +62,16 @@ def get_current_user(
         raise credentials_exception
 
     return user
+
+
+#-----------------WebSocket Token-------------------------
+def verify_ws_token(token: str) -> str:
+    try:
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+        )
+        return payload.get("sub")
+    except JWTError:
+        return None
