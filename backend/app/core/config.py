@@ -1,8 +1,16 @@
+from pydantic_settings import BaseSettings
 from datetime import timedelta
 
-# ⚠️ In real projects use environment variables
-SECRET_KEY = "SUPER_SECRET_CHANGE_ME"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+class Settings(BaseSettings):
+    SECRET_KEY: str = "CHANGE_ME_SUPER_SECRET"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
-ACCESS_TOKEN_EXPIRE_DELTA = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    class Config:
+        env_file = ".env"
+
+settings = Settings()
+
+ACCESS_TOKEN_EXPIRE_DELTA = timedelta(
+    minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+)

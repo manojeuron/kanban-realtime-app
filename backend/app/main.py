@@ -5,6 +5,7 @@ from sqlmodel import SQLModel
 from app.database import engine
 from app.routers.auth import router as auth_router
 
+from app.routers import boards, columns, cards
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -18,7 +19,9 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
-
+app.include_router(boards.router)
+app.include_router(columns.router)
+app.include_router(cards.router)
 
 @app.get("/health")
 def health_check():

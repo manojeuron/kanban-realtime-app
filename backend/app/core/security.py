@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+from passlib.context import CryptContext
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -7,13 +8,16 @@ from jose import JWTError, jwt
 from argon2 import PasswordHasher
 from sqlmodel import Session, select
 
-from app.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_DELTA
+from app.core.config import settings
 from app.database import get_session
 from app.models.user import User
+
+from app.core.config import settings, ACCESS_TOKEN_EXPIRE_DELTA
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 pwd_hasher = PasswordHasher()
 
+pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
 # ---------------- PASSWORD ----------------
 def hash_password(password: str) -> str:
@@ -29,9 +33,9 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 # ---------------- JWT ----------------
 def create_access_token(sub: str) -> str:
-    expire = datetime.now(timezone.utc) + ACCESS_TOKEN_EXPIRE_DELTA
+    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {"sub": sub, "exp": expire}
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 # ---------------- CURRENT USER ----------------
@@ -46,7 +50,7 @@ def get_current_user(
     )
 
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         email: Optional[str] = payload.get("sub")
         if email is None:
             raise credentials_exception
