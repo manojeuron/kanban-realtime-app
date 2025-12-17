@@ -1,13 +1,16 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from sqlmodel import SQLModel
-
 from app.database import engine
+
 from app.routers.auth import router as auth_router
+from app.routers.boards import router as boards_router
+from app.routers.columns import router as columns_router
+from app.routers.cards import router as cards_router
+from app.routers.attachment import router as attachment_router
+from app.routers.ws import router as ws_router
 
-from app.routers import boards, columns, cards, attachment
-
-from app.routers import ws
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,12 +23,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(auth_router)
-app.include_router(boards.router)
-app.include_router(columns.router)
-app.include_router(cards.router)
-app.include_router(attachment.router)
-app.include_router(ws.router)
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Routers
+app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(boards_router, prefix="/api/boards", tags=["Boards"])
+app.include_router(columns_router, tags=["Columns"])
+app.include_router(cards_router, prefix="/api/cards", tags=["Cards"])
+app.include_router(attachment_router, tags=["Attachments"])
+app.include_router(ws_router)
 
 @app.get("/health")
 def health_check():

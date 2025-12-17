@@ -16,7 +16,7 @@ from app.core.security import (
     get_current_user,
 )
 
-router = APIRouter(prefix="/api/auth", tags=["Auth"])
+router = APIRouter(tags=["Auth"])
 
 
 @router.post("/register", response_model=UserResponse)
