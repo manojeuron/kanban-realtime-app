@@ -1,4 +1,5 @@
 import os
+import asyncio
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlmodel import Session, select
 from app.database import get_session
@@ -6,6 +7,7 @@ from app.models.attachment import Attachment
 from app.models.card import Card
 from app.dependencies import get_current_user
 from app.models.user import User
+from app.core.broadcast import broadcast_to_board
 
 router = APIRouter(prefix="/api", tags=["Attachments"])
 
@@ -36,9 +38,51 @@ def upload_attachment(
         card_id=card_id,
     )
 
+    # preserve fields in case we need to recreate
+    orig_filename = attachment.filename
+    orig_file_path = attachment.file_path
     session.add(attachment)
-    session.commit()
-    session.refresh(attachment)
+
+    try:
+        from app.database import commit_with_retry
+        commit_with_retry(session)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    from sqlalchemy.exc import InvalidRequestError
+    from sqlmodel import select
+    try:
+        session.refresh(attachment)
+    except InvalidRequestError:
+        attachment = session.exec(
+            select(Attachment).where(Attachment.card_id == card_id).order_by(Attachment.id.desc())
+        ).first()
+        if attachment is None:
+            # attempt to recreate
+            try:
+                new_att = Attachment(filename=orig_filename, file_path=orig_file_path, card_id=card_id)
+                session.add(new_att)
+                from app.database import commit_with_retry
+                commit_with_retry(session)
+                try:
+                    session.refresh(new_att)
+                    attachment = new_att
+                except InvalidRequestError:
+                    attachment = session.exec(
+                        select(Attachment).where(Attachment.card_id == card_id).order_by(Attachment.id.desc())
+                    ).first()
+                    if attachment is None:
+                        raise HTTPException(status_code=500, detail="Failed to retrieve created attachment")
+            except Exception:
+                raise HTTPException(status_code=500, detail="Failed to retrieve created attachment")
+
+    # Broadcast attachment added (thread-safe scheduling)
+    from app.core.broadcast import schedule_broadcast
+    schedule_broadcast(
+        card.column.board_id,
+        "attachment_added",
+        attachment.model_dump(),
+    )
 
     return attachment
 
@@ -84,10 +128,27 @@ def delete_attachment(
     if not attachment:
         raise HTTPException(status_code=404, detail="Attachment not found")
 
+    card = session.get(Card, attachment.card_id)
+    board_id = card.column.board_id if card else None
+
     if os.path.exists(attachment.file_path):
         os.remove(attachment.file_path)
 
     session.delete(attachment)
-    session.commit()
+
+    try:
+        from app.database import commit_with_retry
+        commit_with_retry(session)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Broadcast attachment deleted
+    if board_id is not None:
+        from app.core.broadcast import schedule_broadcast
+        schedule_broadcast(
+            board_id,
+            "attachment_deleted",
+            {"id": attachment.id, "card_id": attachment.card_id},
+        )
 
     return {"detail": "Attachment deleted"}
